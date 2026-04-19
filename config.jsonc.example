@@ -1,0 +1,37 @@
+{
+    // Provider: "omlx" (local Apple Silicon) or "openrouter" (hosted)
+    "provider": "omlx",
+
+    // Active model for the active provider.
+    // For oMLX, this MUST match the folder name under ~/.omlx/models/.
+    "model": "Qwen3-Embedding-4B-4bit-DWQ",
+
+    // Advisory. Real dimension is locked in SQLite on first successful embed
+    // and re-derived on provider mismatch. Qwen3-Embedding-4B native = 2560.
+    "dimensions": 2560,
+
+    "omlx": {
+        "base_url": "http://localhost:8000"
+    },
+
+    "openrouter": {
+        "base_url": "https://openrouter.ai/api/v1"
+    },
+
+    // Optional default journal root
+    "journal_root": "/Users/aidenkim/projects/agents/Niggie/memory/journal",
+
+    "chunking": {
+        "target_tokens": 500,
+        "max_tokens": 1000,
+        "min_tokens": 100
+    },
+
+    // Instruction prefix for query embeddings. Applied ONLY to the query,
+    // NEVER to indexed chunks (asymmetric instruction-aware retrieval).
+    // Qwen3-Embedding is instruction-aware and gains 1-5% on retrieval when
+    // queries carry a task description. English-only per the model card's
+    // training-data recommendation, even if journal content is multilingual.
+    // Set to "" to disable.
+    "query_instruction": "Instruct: Given a query, retrieve relevant journal entries that answer it\nQuery:"
+}

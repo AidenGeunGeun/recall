@@ -1,0 +1,4 @@
+.env
+config.jsonc
+dist/
+node_modules/
