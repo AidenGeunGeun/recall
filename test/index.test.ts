@@ -1,17 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
+import { mkdirSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import { afterEach, describe, expect, test } from "vitest";
 import { closeRecallDatabase, countIndexedChunks, countIndexedFiles, openRecallDatabase, readStoredChunks } from "../lib/db.js";
 import { indexJournal } from "../lib/index.js";
+import { createScopeRoot, getJournalRoot } from "./helpers.js";
 
 const tempDirs: string[] = [];
-
-function createJournalRoot(): string {
-    const directory = mkdtempSync(join(tmpdir(), "recall-index-"));
-    tempDirs.push(directory);
-    return directory;
-}
 
 function writeJournalFile(root: string, relativePath: string, content: string): void {
     const absolutePath = join(root, relativePath);
@@ -30,7 +24,8 @@ afterEach(() => {
 
 describe("indexJournal", () => {
     test("indexes markdown files and stores chunk embeddings", async () => {
-        const journalRoot = createJournalRoot();
+        const scopeRoot = createScopeRoot("recall-index-", tempDirs);
+        const journalRoot = getJournalRoot(scopeRoot);
         writeJournalFile(
             journalRoot,
             "2026-04-17.md",
@@ -44,7 +39,7 @@ describe("indexJournal", () => {
         );
         writeJournalFile(journalRoot, "nested/2026-04-18.md", "Standalone nested note.");
 
-        const db = openRecallDatabase(journalRoot);
+        const db = openRecallDatabase(scopeRoot);
         const result = await indexJournal({
             db,
             journalRoot,
@@ -77,11 +72,12 @@ describe("indexJournal", () => {
     });
 
     test("skips unchanged files and removes deleted files on incremental runs", async () => {
-        const journalRoot = createJournalRoot();
+        const scopeRoot = createScopeRoot("recall-index-", tempDirs);
+        const journalRoot = getJournalRoot(scopeRoot);
         writeJournalFile(journalRoot, "2026-04-17.md", "First note.");
         writeJournalFile(journalRoot, "2026-04-18.md", "Second note.");
 
-        const db = openRecallDatabase(journalRoot);
+        const db = openRecallDatabase(scopeRoot);
         const embeddingClient = {
             dims: () => 2,
             embed: async (texts: string[]) => ({

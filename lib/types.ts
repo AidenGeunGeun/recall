@@ -1,4 +1,4 @@
-export type RecallIntent = "search" | "reindex" | "status";
+export type RecallIntent = "search" | "reindex" | "status" | "init";
 
 export type ProviderName = "omlx" | "openrouter";
 
@@ -18,13 +18,36 @@ export interface RecallConfig {
     openrouter: {
         base_url: string;
     };
-    journal_root?: string;
     chunking: ChunkingConfig;
     /**
      * Prefix applied to queries before embedding. Only used by `search`, never by indexing.
      * Qwen3-Embedding recommends `Instruct: <task>\nQuery:<text>`. Set to empty string to disable.
      */
     query_instruction?: string;
+}
+
+export interface RecallConfigOverrides {
+    provider?: ProviderName;
+    model?: string;
+    dimensions?: number;
+    omlx?: {
+        base_url?: string;
+    };
+    openrouter?: {
+        base_url?: string;
+    };
+    chunking?: Partial<ChunkingConfig>;
+    query_instruction?: string;
+}
+
+export interface ConfigPathInfo {
+    path: string;
+    exists: boolean;
+}
+
+export interface RecallConfigPaths {
+    global: ConfigPathInfo;
+    scope: ConfigPathInfo;
 }
 
 export interface LoadedEnv {
@@ -68,7 +91,7 @@ export interface SearchHit {
 }
 
 export type JsonErrorCode =
-    | "NO_JOURNAL"
+    | "NO_MEMORY"
     | "NO_PROVIDER"
     | "PROVIDER_UNREACHABLE"
     | "PROVIDER_MISMATCH"

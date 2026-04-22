@@ -1,17 +1,13 @@
-import {
-    countIndexedChunks,
-    countIndexedFiles,
-    getIndexPath,
-    getLastReindex,
-    getLastReindexStats,
-    getProviderLock,
-} from "./db.js";
+import { countIndexedChunks, countIndexedFiles, getIndexPath, getLastReindex, getLastReindexStats, getProviderLock } from "./db.js";
+import type { RecallConfigPaths } from "./types.js";
 
 interface RecallDatabaseLike {
     transaction<T>(fn: () => T): () => T;
 }
 
 export interface RecallStatus {
+    scope: string;
+    memory_root: string;
     index_path: string;
     files_indexed: number;
     chunks_indexed: number;
@@ -24,23 +20,24 @@ export interface RecallStatus {
         chunks_upserted: number;
         elapsed_ms: number;
     } | null;
-    journal_root: string;
-    config_path: string;
+    config_paths: RecallConfigPaths;
 }
 
 export function getRecallStatus(options: {
     db: RecallDatabaseLike;
-    journalRoot: string;
-    configPath: string;
+    scope: string;
+    memoryRoot: string;
+    configPaths: RecallConfigPaths;
 }): RecallStatus {
     return {
-        index_path: getIndexPath(options.journalRoot),
+        scope: options.scope,
+        memory_root: options.memoryRoot,
+        index_path: getIndexPath(options.scope),
         files_indexed: countIndexedFiles(options.db as never),
         chunks_indexed: countIndexedChunks(options.db as never),
         provider_lock: getProviderLock(options.db as never),
         last_reindex: getLastReindex(options.db as never),
         last_reindex_stats: getLastReindexStats(options.db as never),
-        journal_root: options.journalRoot,
-        config_path: options.configPath,
+        config_paths: options.configPaths,
     };
 }

@@ -1,17 +1,11 @@
-import { mkdtempSync, rmSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
+import { rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import { afterEach, describe, expect, test } from "vitest";
 import { closeRecallDatabase, getLastReindex, openRecallDatabase } from "../lib/db.js";
 import { searchJournal } from "../lib/search.js";
+import { createScopeRoot, getJournalRoot } from "./helpers.js";
 
 const tempDirs: string[] = [];
-
-function createJournalRoot(): string {
-    const directory = mkdtempSync(join(tmpdir(), "recall-search-"));
-    tempDirs.push(directory);
-    return directory;
-}
 
 afterEach(() => {
     while (tempDirs.length > 0) {
@@ -24,7 +18,8 @@ afterEach(() => {
 
 describe("searchJournal", () => {
     test("silently indexes on first search and ranks chunks by cosine similarity", async () => {
-        const journalRoot = createJournalRoot();
+        const scopeRoot = createScopeRoot("recall-search-", tempDirs);
+        const journalRoot = getJournalRoot(scopeRoot);
         writeFileSync(
             join(journalRoot, "2026-03-12.md"),
             [
@@ -48,7 +43,7 @@ describe("searchJournal", () => {
             "utf-8",
         );
 
-        const db = openRecallDatabase(journalRoot);
+        const db = openRecallDatabase(scopeRoot);
         let embedCalls = 0;
 
         const hits = await searchJournal({
@@ -91,11 +86,12 @@ describe("searchJournal", () => {
     });
 
     test("applies limit and min_score filters", async () => {
-        const journalRoot = createJournalRoot();
+        const scopeRoot = createScopeRoot("recall-search-", tempDirs);
+        const journalRoot = getJournalRoot(scopeRoot);
         writeFileSync(join(journalRoot, "2026-03-12.md"), "## One\nAlpha text.", "utf-8");
         writeFileSync(join(journalRoot, "2026-03-13.md"), "## Two\nBeta text.", "utf-8");
 
-        const db = openRecallDatabase(journalRoot);
+        const db = openRecallDatabase(scopeRoot);
         const hits = await searchJournal({
             db,
             journalRoot,
@@ -119,8 +115,9 @@ describe("searchJournal", () => {
     });
 
     test("does not reindex repeatedly for an empty journal after the first pass", async () => {
-        const journalRoot = createJournalRoot();
-        const db = openRecallDatabase(journalRoot);
+        const scopeRoot = createScopeRoot("recall-search-", tempDirs);
+        const journalRoot = getJournalRoot(scopeRoot);
+        const db = openRecallDatabase(scopeRoot);
         let embedCalls = 0;
 
         const options = {

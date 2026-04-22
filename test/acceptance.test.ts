@@ -1,11 +1,11 @@
-import { createServer, type IncomingMessage, type ServerResponse } from "http";
 import { execFile } from "child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
+import { createServer, type IncomingMessage, type ServerResponse } from "http";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { promisify } from "util";
-import { afterEach, afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { fileURLToPath } from "url";
+import { buildCliEnv, createScopeRoot, createTempDir, getJournalRoot, writeGlobalConfig, writeScopeConfig } from "./helpers.js";
 
 const execFileAsync = promisify(execFile);
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -57,24 +57,23 @@ afterEach(() => {
 });
 
 describe("acceptance flow", () => {
-    test("covers the spec acceptance criteria end-to-end with a mocked provider", async () => {
-        const tempPackageRoot = createTempDir("recall-acceptance-config-");
-        const journalRoot = createTempDir("recall-acceptance-journal-");
+    test("covers the cwd-scoped v2 flow end-to-end with a mocked provider", async () => {
+        const homeDir = createTempDir("recall-home-", tempDirs);
+        writeGlobalConfig(homeDir, {
+            provider: "omlx",
+            model: "global-model",
+            dimensions: 2,
+            omlx: { base_url: serverBaseUrl },
+            openrouter: { base_url: "https://openrouter.ai/api/v1" },
+            chunking: { target_tokens: 500, max_tokens: 1000, min_tokens: 100 },
+            query_instruction: "Query:",
+        });
 
-        writeFileSync(
-            join(tempPackageRoot, "config.jsonc"),
-            `${JSON.stringify({
-                provider: "omlx",
-                model: "bge-m3",
-                dimensions: 2,
-                omlx: { base_url: serverBaseUrl },
-                openrouter: { base_url: "https://openrouter.ai/api/v1" },
-                journal_root: journalRoot,
-                chunking: { target_tokens: 500, max_tokens: 1000, min_tokens: 100 },
-            }, null, 4)}\n`,
-            "utf-8",
-        );
+        const scopeRoot = createScopeRoot("recall-acceptance-scope-", tempDirs);
+        const journalRoot = getJournalRoot(scopeRoot);
+        mkdirSync(join(scopeRoot, "memory", "core"), { recursive: true });
 
+        writeFileSync(join(scopeRoot, "memory", "core", "identity.md"), "## Core\nThis should never be indexed.", "utf-8");
         writeFileSync(
             join(journalRoot, "2026-03-12.md"),
             [
@@ -98,40 +97,50 @@ describe("acceptance flow", () => {
             "utf-8",
         );
 
-        const env = { RECALL_PACKAGE_ROOT: tempPackageRoot };
-
-        const freshStatus = await runCli({ intent: "status" }, env);
+        const freshStatus = await runCli({ intent: "status" }, { cwd: scopeRoot, homeDir });
         expect(freshStatus.stderr).toBe("");
         expect(freshStatus.json).toMatchObject({
             ok: true,
+            scope: scopeRoot,
+            memory_root: journalRoot,
+            index_path: join(scopeRoot, ".recall", "index.db"),
             files_indexed: 0,
             chunks_indexed: 0,
             provider_lock: null,
             last_reindex: null,
-            journal_root: journalRoot,
-            config_path: join(tempPackageRoot, "config.jsonc"),
+            config_paths: {
+                global: {
+                    path: join(homeDir, ".config", "recall", "config.jsonc"),
+                    exists: true,
+                },
+                scope: {
+                    path: join(scopeRoot, ".recall", "config.jsonc"),
+                    exists: false,
+                },
+            },
         });
+        expect(existsSync(join(scopeRoot, ".recall", "index.db"))).toBe(true);
 
         const startedFirstSearch = Date.now();
-        const firstSearch = await runCli({ intent: "search", query: "onboarding decision" }, env);
+        const firstSearch = await runCli({ intent: "search", query: "onboarding decision" }, { cwd: scopeRoot, homeDir });
         const firstSearchElapsed = Date.now() - startedFirstSearch;
         expect(firstSearch.stderr).toBe("");
         expect(firstSearchElapsed).toBeLessThan(5_000);
         expect(firstSearch.json).toMatchObject({
             ok: true,
             provider: "omlx",
-            model: "bge-m3",
+            model: "global-model",
         });
         expect(firstSearch.json.hits[0]).toMatchObject({
             heading: "Pathtent onboarding decision",
             path: join(journalRoot, "2026-03-12.md"),
         });
 
-        const statusAfterFirstSearch = await runCli({ intent: "status" }, env);
+        const statusAfterFirstSearch = await runCli({ intent: "status" }, { cwd: scopeRoot, homeDir });
         const firstReindexTimestamp = statusAfterFirstSearch.json.last_reindex;
         expect(statusAfterFirstSearch.json.provider_lock).toEqual({
             provider: "omlx",
-            model: "bge-m3",
+            model: "global-model",
             dimensions: 2,
         });
         expect(statusAfterFirstSearch.json.last_reindex_stats).toMatchObject({
@@ -139,10 +148,10 @@ describe("acceptance flow", () => {
             files_changed: 2,
         });
 
-        const secondSearch = await runCli({ intent: "search", query: "onboarding decision" }, env);
+        const secondSearch = await runCli({ intent: "search", query: "onboarding decision" }, { cwd: scopeRoot, homeDir });
         expect(secondSearch.json.ok).toBe(true);
 
-        const statusAfterSecondSearch = await runCli({ intent: "status" }, env);
+        const statusAfterSecondSearch = await runCli({ intent: "status" }, { cwd: scopeRoot, homeDir });
         expect(statusAfterSecondSearch.json.last_reindex).toBe(firstReindexTimestamp);
 
         writeFileSync(
@@ -157,19 +166,19 @@ describe("acceptance flow", () => {
             "utf-8",
         );
 
-        const thirdSearch = await runCli({ intent: "search", query: "recall workflow decision" }, env);
+        const thirdSearch = await runCli({ intent: "search", query: "recall workflow decision" }, { cwd: scopeRoot, homeDir });
         expect(thirdSearch.json.ok).toBe(true);
 
-        const statusAfterChange = await runCli({ intent: "status" }, env);
+        const statusAfterChange = await runCli({ intent: "status" }, { cwd: scopeRoot, homeDir });
         expect(statusAfterChange.json.last_reindex_stats).toMatchObject({
             files_changed: 1,
         });
 
-        const mismatchedConfig = JSON.parse(readFileSync(join(tempPackageRoot, "config.jsonc"), "utf-8")) as Record<string, unknown>;
-        mismatchedConfig.model = "other-model";
-        writeFileSync(join(tempPackageRoot, "config.jsonc"), `${JSON.stringify(mismatchedConfig, null, 4)}\n`, "utf-8");
+        writeScopeConfig(scopeRoot, {
+            model: "other-model",
+        });
 
-        const mismatchSearch = await runCli({ intent: "search", query: "onboarding decision" }, env);
+        const mismatchSearch = await runCli({ intent: "search", query: "onboarding decision" }, { cwd: scopeRoot, homeDir });
         expect(mismatchSearch.json).toMatchObject({
             ok: false,
             error: {
@@ -177,14 +186,15 @@ describe("acceptance flow", () => {
             },
         });
 
-        const fullReindex = await runCli({ intent: "reindex", full: true }, env);
+        const fullReindex = await runCli({ intent: "reindex", full: true }, { cwd: scopeRoot, homeDir });
         expect(fullReindex.json).toMatchObject({
             ok: true,
             mode: "full",
         });
 
-        const recoveredSearch = await runCli({ intent: "search", query: "onboarding decision" }, env);
+        const recoveredSearch = await runCli({ intent: "search", query: "onboarding decision" }, { cwd: scopeRoot, homeDir });
         expect(recoveredSearch.json.ok).toBe(true);
+        expect(recoveredSearch.json.model).toBe("other-model");
     });
 });
 
@@ -232,19 +242,13 @@ function readRequestBody(request: IncomingMessage): Promise<string> {
     });
 }
 
-function createTempDir(prefix: string): string {
-    const directory = mkdtempSync(join(tmpdir(), prefix));
-    tempDirs.push(directory);
-    return directory;
-}
-
-async function runCli(payload: Record<string, unknown>, env: NodeJS.ProcessEnv): Promise<{ json: any; stderr: string }> {
+async function runCli(
+    payload: Record<string, unknown>,
+    options: { cwd: string; homeDir: string },
+): Promise<{ json: any; stderr: string }> {
     const { stdout, stderr } = await execFileAsync(process.execPath, [distCli, JSON.stringify(payload)], {
-        cwd: packageRoot,
-        env: {
-            ...process.env,
-            ...env,
-        },
+        cwd: options.cwd,
+        env: buildCliEnv(options.homeDir),
     });
 
     return {

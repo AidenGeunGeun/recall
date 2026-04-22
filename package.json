@@ -1,7 +1,7 @@
 {
-    "name": "@opencode/recall",
+    "name": "@skybluejacket/recall",
     "version": "0.1.0",
-    "description": "Semantic memory search CLI for dated markdown journals",
+    "description": "Cwd-scoped semantic memory search CLI for project journals",
     "type": "module",
     "main": "./dist/cli.js",
     "bin": {
@@ -23,8 +23,7 @@
     },
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/AidenGeunGeun/agent-tools.git",
-        "directory": "packages/recall"
+        "url": "git+https://github.com/AidenGeunGeun/recall.git"
     },
     "scripts": {
         "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",

@@ -1,17 +1,11 @@
-import { mkdtempSync, rmSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
+import { rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import { afterEach, describe, expect, test } from "vitest";
 import { closeRecallDatabase, openRecallDatabase, readStoredChunks } from "../lib/db.js";
 import { getReindexPlan, reindexJournal } from "../lib/reindex.js";
+import { createScopeRoot, getJournalRoot } from "./helpers.js";
 
 const tempDirs: string[] = [];
-
-function createJournalRoot(): string {
-    const directory = mkdtempSync(join(tmpdir(), "recall-reindex-"));
-    tempDirs.push(directory);
-    return directory;
-}
 
 afterEach(() => {
     while (tempDirs.length > 0) {
@@ -24,10 +18,11 @@ afterEach(() => {
 
 describe("reindexJournal", () => {
     test("detects unchanged and changed journals", async () => {
-        const journalRoot = createJournalRoot();
+        const scopeRoot = createScopeRoot("recall-reindex-", tempDirs);
+        const journalRoot = getJournalRoot(scopeRoot);
         writeFileSync(join(journalRoot, "2026-04-17.md"), "## Note\nAlpha.", "utf-8");
 
-        const db = openRecallDatabase(journalRoot);
+        const db = openRecallDatabase(scopeRoot);
         expect(getReindexPlan({ db, journalRoot })).toMatchObject({
             shouldReindex: true,
             reason: "missing_index",
@@ -65,10 +60,11 @@ describe("reindexJournal", () => {
     });
 
     test("supports full rebuilds", async () => {
-        const journalRoot = createJournalRoot();
+        const scopeRoot = createScopeRoot("recall-reindex-", tempDirs);
+        const journalRoot = getJournalRoot(scopeRoot);
         writeFileSync(join(journalRoot, "2026-04-17.md"), "## Note\nAlpha.", "utf-8");
 
-        const db = openRecallDatabase(journalRoot);
+        const db = openRecallDatabase(scopeRoot);
         const embeddingClient = {
             dims: () => 2,
             embed: async (texts: string[]) => ({

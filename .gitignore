@@ -1,4 +1,8 @@
 .env
+.env.local
 config.jsonc
 dist/
 node_modules/
+
+# Internal engineering specs (not for sharing)
+specs/

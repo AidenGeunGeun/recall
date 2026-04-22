@@ -1,26 +1,10 @@
-import { mkdtempSync, rmSync } from "fs";
-import { tmpdir } from "os";
+import { existsSync, rmSync } from "fs";
 import { join } from "path";
 import { afterEach, describe, expect, test } from "vitest";
-import {
-    clearIndexedData,
-    closeRecallDatabase,
-    countIndexedChunks,
-    countIndexedFiles,
-    getProviderLock,
-    getSchemaVersion,
-    openRecallDatabase,
-    replaceFileChunks,
-    setProviderLock,
-} from "../lib/db.js";
+import { clearIndexedData, closeRecallDatabase, countIndexedChunks, countIndexedFiles, getProviderLock, getSchemaVersion, openRecallDatabase, replaceFileChunks, setProviderLock } from "../lib/db.js";
+import { createScopeRoot } from "./helpers.js";
 
 const tempDirs: string[] = [];
-
-function createJournalRoot(): string {
-    const directory = mkdtempSync(join(tmpdir(), "recall-db-"));
-    tempDirs.push(directory);
-    return directory;
-}
 
 afterEach(() => {
     while (tempDirs.length > 0) {
@@ -33,11 +17,13 @@ afterEach(() => {
 
 describe("db schema", () => {
     test("initializes schema and provider lock storage", () => {
-        const db = openRecallDatabase(createJournalRoot());
+        const scopeRoot = createScopeRoot("recall-db-", tempDirs);
+        const db = openRecallDatabase(scopeRoot);
 
         expect(getSchemaVersion(db)).toBe(1);
         expect(countIndexedFiles(db)).toBe(0);
         expect(countIndexedChunks(db)).toBe(0);
+        expect(existsSync(join(scopeRoot, ".recall", "index.db"))).toBe(true);
 
         setProviderLock(db, {
             provider: "omlx",
@@ -55,7 +41,7 @@ describe("db schema", () => {
     });
 
     test("replaces file chunks and clears indexed data", () => {
-        const db = openRecallDatabase(createJournalRoot());
+        const db = openRecallDatabase(createScopeRoot("recall-db-", tempDirs));
 
         replaceFileChunks(
             db,

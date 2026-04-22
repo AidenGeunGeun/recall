@@ -1,4 +1,5 @@
 import BetterSqlite3 from "better-sqlite3";
+import { mkdirSync } from "fs";
 import { join } from "path";
 import type { ProviderLock, RecallChunk, ReindexStats, StoredChunk } from "./types.js";
 
@@ -18,12 +19,17 @@ export interface IndexedFileRecord {
     indexed_at: number;
 }
 
-export function getIndexPath(journalRoot: string): string {
-    return join(journalRoot, ".recall.db");
+export function getRecallDirectory(scopeRoot: string): string {
+    return join(scopeRoot, ".recall");
 }
 
-export function openRecallDatabase(journalRoot: string): Database {
-    const db = new BetterSqlite3(getIndexPath(journalRoot));
+export function getIndexPath(scopeRoot: string): string {
+    return join(getRecallDirectory(scopeRoot), "index.db");
+}
+
+export function openRecallDatabase(scopeRoot: string): Database {
+    mkdirSync(getRecallDirectory(scopeRoot), { recursive: true });
+    const db = new BetterSqlite3(getIndexPath(scopeRoot));
     db.pragma("foreign_keys = ON");
     migrateDatabase(db);
     return db;
