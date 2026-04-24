@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src=".github/assets/hero.png" alt="recall hero" width="100%">
+
 # recall
 
 **Semantic memory for the projects you're actually working on.**
